@@ -3,21 +3,21 @@
 # Équipe de 3 : la même personne remplace @LOGIN_INFRA et @LOGIN_OPS.
 
 # Rôle 1 — API
-/api/                    @LOGIN_API
+/api/                    @vjvld
 
 # Rôle 2 — Worker
 /worker/                 @karan-95S
 
 # Rôle 3 — Plateforme
-/infra/                  @LOGIN_INFRA
-/compose.yml             @LOGIN_INFRA
-/stack.yml               @LOGIN_INFRA
+/infra/                  @Awakzyy
+/compose.yml             @Awakzyy
+/stack.yml               @Awakzyy
 
 # Rôle 4 — CI & Ops
-/.github/workflows/      @LOGIN_OPS
-/observability/          @LOGIN_OPS
+/.github/workflows/      @L4KK4S
+/observability/          @L4KK4S
 
 # Fichiers communs : toute l'équipe
-/docs/                   @LOGIN_API @karan-95S @LOGIN_INFRA @LOGIN_OPS
-/tests/                  @LOGIN_API @karan-95S @LOGIN_INFRA @LOGIN_OPS
-/RENDU.md                @LOGIN_API @karan-95S @LOGIN_INFRA @LOGIN_OPS
+/docs/                   @vjvld @karan-95S @Awakzyy @L4KK4S
+/tests/                  @vjvld @karan-95S @Awakzyy @L4KK4S
+/RENDU.md                @vjvld @karan-95S @Awakzyy @L4KK4S
