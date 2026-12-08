@@ -3,7 +3,7 @@
 # Équipe de 3 : la même personne remplace @LOGIN_INFRA et @LOGIN_OPS.
 
 # Rôle 1 — API
-/api/                    @LOGIN_API
+/api/                    @vjvld
 
 # Rôle 2 — Worker
 /worker/                 @LOGIN_WORKER
@@ -18,6 +18,6 @@
 /observability/          @L4KK4S
 
 # Fichiers communs : toute l'équipe
-/docs/                   @LOGIN_API @LOGIN_WORKER @LOGIN_INFRA @L4KK4S
-/tests/                  @LOGIN_API @LOGIN_WORKER @LOGIN_INFRA @L4KK4S
-/RENDU.md                @LOGIN_API @LOGIN_WORKER @LOGIN_INFRA @L4KK4S
+/docs/                   @vjvld @LOGIN_WORKER @LOGIN_INFRA @L4KK4S
+/tests/                  @vjvld @LOGIN_WORKER @LOGIN_INFRA @L4KK4S
+/RENDU.md                @vjvld @LOGIN_WORKER @LOGIN_INFRA @L4KK4S
