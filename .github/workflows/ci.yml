@@ -156,7 +156,7 @@ jobs:
           tags: |
             type=sha,prefix=sha-,format=short
             type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}},enable={{is_tag}}
+            type=semver,pattern={{version}}
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
