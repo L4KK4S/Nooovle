@@ -109,14 +109,58 @@ def process(body, s3, table):
     table.put_item(Item=item)  # remplace l'item PENDING
 
 
+def mark_failed(body, error, table):
+    """Écrit l'item FAILED (le message est valide : PermanentError n'arrive qu'après le décodage JSON)."""
+    msg = json.loads(body)
+    item = {
+        "job_id": msg["job_id"],
+        "status": "FAILED",
+        "filename": filename_from_key(msg["key"]),
+        "processed_at": now_iso(),
+        "error": error,
+    }
+    if msg.get("submitted_at"):
+        item["submitted_at"] = msg["submitted_at"]
+    table.put_item(Item=item)
+
+
 def handle(message, sqs, queue_url, s3, table):
     """Traite un message et décide de son sort : supprimé, FAILED, ou retenté (→ DLQ)."""
-    # TODO(worker): appeler process() en mesurant sa durée (PROCESSING_SECONDS) puis :
-    #   - succès          => delete_message + JOBS_PROCESSED ;
-    #   - PermanentError  => item status=FAILED avec "error", delete_message, JOBS_FAILED ;
-    #   - autre exception => change_message_visibility(VisibilityTimeout=0) pour un retry
-    #                        immédiat (la redrive policy l'enverra en DLQ), JOBS_FAILED.
-    raise NotImplementedError("TODO(worker): handle()")
+    receipt = message["ReceiptHandle"]
+    body = message.get("Body", "")
+
+    def retry_now(reason):
+        """Rend le message immédiatement re-livrable ; après 3 réceptions SQS l'envoie en DLQ."""
+        JOBS_FAILED.inc()
+        log.error("message à retenter : %s", reason)
+        try:
+            sqs.change_message_visibility(QueueUrl=queue_url, ReceiptHandle=receipt, VisibilityTimeout=0)
+        except Exception as exc:  # noqa: BLE001
+            log.error("change_message_visibility impossible : %s", exc)
+
+    def delete():
+        sqs.delete_message(QueueUrl=queue_url, ReceiptHandle=receipt)
+
+    try:
+        with PROCESSING_SECONDS.time():
+            process(body, s3, table)
+    except PermanentError as exc:
+        try:
+            mark_failed(body, str(exc), table)
+            delete()
+            JOBS_FAILED.inc()
+            log.warning("job FAILED : %s", exc)
+        except Exception as exc2:  # noqa: BLE001
+            retry_now(f"écriture FAILED impossible : {exc2}")
+    except Exception as exc:  # noqa: BLE001  (le worker ne doit jamais planter à cause d'un message)
+        retry_now(repr(exc))
+    else:
+        try:
+            delete()
+            JOBS_PROCESSED.inc()
+            log.info("job traité : %s", message.get("MessageId"))
+        except Exception as exc:  # noqa: BLE001
+            retry_now(f"delete_message impossible : {exc}")
 
 
 def get_queue_url(sqs):
@@ -139,9 +183,16 @@ def main():
     queue_url = get_queue_url(sqs)
     log.info("en écoute sur %s, métriques sur :%d", queue_url, METRICS_PORT)
     while running:
-        # TODO(worker): long polling SQS (receive_message, WaitTimeSeconds=10,
-        #   MaxNumberOfMessages=5) puis handle() pour chaque message reçu.
-        time.sleep(1)
+        try:
+            resp = sqs.receive_message(
+                QueueUrl=queue_url, WaitTimeSeconds=10, MaxNumberOfMessages=5
+            )
+        except Exception as exc:  # noqa: BLE001  (Floci indisponible...)
+            log.warning("receive_message a échoué (%s), nouvel essai dans 2 s", exc)
+            time.sleep(2)
+            continue
+        for message in resp.get("Messages", []):
+            handle(message, sqs, queue_url, s3, table)
     log.info("arrêt propre")
 
 
