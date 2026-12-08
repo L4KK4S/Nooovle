@@ -6,7 +6,7 @@
 /api/                    @vjvld
 
 # Rôle 2 — Worker
-/worker/                 @LOGIN_WORKER
+/worker/                 @karan-95S
 
 # Rôle 3 — Plateforme
 /infra/                  @Awakzyy
@@ -18,6 +18,6 @@
 /observability/          @L4KK4S
 
 # Fichiers communs : toute l'équipe
-/docs/                   @vjvld @LOGIN_WORKER @Awakzyy @L4KK4S
-/tests/                  @vjvld @LOGIN_WORKER @Awakzyy @L4KK4S
-/RENDU.md                @vjvld @LOGIN_WORKER @Awakzyy @L4KK4S
+/docs/                   @vjvld @karan-95S @Awakzyy @L4KK4S
+/tests/                  @vjvld @karan-95S @Awakzyy @L4KK4S
+/RENDU.md                @vjvld @karan-95S @Awakzyy @L4KK4S
