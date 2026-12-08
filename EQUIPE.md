@@ -7,7 +7,7 @@
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
 | @LOGIN_API | API | <nom prénom> |
-| @LOGIN_WORKER | Worker | <nom prénom> |
+| @karan-95S | Worker | Singh Karanpreet |
 | @LOGIN_INFRA | Plateforme | <nom prénom> |
 | @LOGIN_OPS | CI & Ops | <nom prénom> |
 
