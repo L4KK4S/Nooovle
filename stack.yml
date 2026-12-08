@@ -10,6 +10,22 @@ x-aws-env: &aws-env
   TABLE_NAME: results
   # Pas d'AWS_ACCESS_KEY_ID ici : les identifiants arrivent par Docker secrets
 
+# Identifiants AWS montés dans /run/secrets/<nom> (lus par init-aws.sh, app.py et worker.py)
+x-aws-secrets: &aws-secrets
+  - aws_access_key_id
+  - aws_secret_access_key
+
+# Durcissement de api et worker, version Swarm :
+# - security_opt (no-new-privileges) n'est pas supporté par `docker stack deploy`
+# - /tmp en écriture passe par un montage tmpfs (la clé `tmpfs:` est ignorée en Swarm)
+x-hardening: &hardening
+  user: "10001"                       # utilisateur non-root (UID créé dans les Dockerfile)
+  cap_drop: [ALL]                     # aucune capability Linux
+  read_only: true                     # système de fichiers en lecture seule...
+  volumes:
+    - type: tmpfs                     # ...sauf /tmp, en mémoire
+      target: /tmp
+
 services:
   floci:
     image: floci/floci:2.6.0
@@ -28,7 +44,7 @@ services:
     configs:
       - source: init_script
         target: /init/init-aws.sh
-    # TODO(infra): l'init a besoin des mêmes secrets que l'API
+    secrets: *aws-secrets
     networks: [back]
     deploy:
       mode: replicated-job             # tâche ponctuelle : s'exécute puis s'arrête
@@ -39,22 +55,47 @@ services:
 
   api:
     image: ${REGISTRY:-localhost:5000}/pipeline-api:${TAG:-1.0.0}
+    <<: *hardening
     environment: *aws-env
+    secrets: *aws-secrets
     ports:
       - "8000:8000"
     networks: [front, back]
-    # TODO(infra): consommer les secrets aws_access_key_id et aws_secret_access_key,
-    #   durcir le conteneur (cap_drop, read_only + tmpfs /tmp) et ajouter un bloc deploy :
-    #   2 replicas, update_config (parallelism 1, delay 10s, failure_action rollback,
-    #   order start-first, monitor 30s), rollback_config, restart_policy.
-    #   Doc : https://docs.docker.com/reference/compose-file/deploy/
+    deploy:
+      replicas: 2
+      update_config:                  # rolling update sans coupure
+        parallelism: 1                # une replica à la fois
+        delay: 10s                    # pause entre deux replicas
+        order: start-first            # la nouvelle démarre AVANT l'arrêt de l'ancienne
+        failure_action: rollback      # échec (healthcheck KO) => retour à l'image précédente
+        monitor: 30s                  # durée de surveillance après chaque mise à jour
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        order: start-first            # le rollback non plus ne coupe pas le service
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
 
   worker:
     image: ${REGISTRY:-localhost:5000}/pipeline-worker:${TAG:-1.0.0}
+    <<: *hardening
     environment: *aws-env
+    secrets: *aws-secrets
     networks: [back]
-    stop_grace_period: 15s
-    # TODO(infra): secrets, durcissement et 2 replicas (SQS répartit les messages)
+    stop_grace_period: 15s            # laisse finir le message en cours (SIGTERM)
+    deploy:
+      replicas: 2                     # SQS répartit les messages entre les 2 replicas
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+        monitor: 30s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
 
   prometheus:
     image: prom/prometheus:v3.16.0
