@@ -3,13 +3,17 @@
 Contrat : voir docs/CONTRAT.md (source de vérité partagée avec le worker).
 """
 
+import json
 import os
+import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import boto3
 from botocore.config import Config
 from flask import Flask, Response, jsonify, request
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from werkzeug.utils import secure_filename
 
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
 BUCKET_NAME = os.environ.get("BUCKET_NAME", "uploads")
@@ -73,17 +77,72 @@ def record_request_metrics(response):
 
 @app.get("/healthz")
 def healthz():
-    return jsonify(status="à implémenter", version=APP_VERSION), 501
+    try:
+        aws("s3").head_bucket(Bucket=BUCKET_NAME)
+    except Exception:
+        return jsonify(status="error", version=APP_VERSION), 503
+    return jsonify(status="ok", version=APP_VERSION), 200
 
 
 @app.post("/upload")
 def upload():
-    return jsonify(error="à implémenter"), 501
+    file = request.files.get("file")
+    if file is None or not file.filename:
+        return jsonify(error="champ multipart 'file' manquant"), 400
+    data = file.read()
+    if len(data) == 0:
+        return jsonify(error="fichier vide"), 400
+
+    job_id = str(uuid.uuid4())
+    filename = secure_filename(file.filename) or "fichier"
+    key = f"{job_id}/{filename}"
+    now = datetime.now(UTC).isoformat()
+
+    # 1. Déposer dans S3
+    aws("s3").put_object(Bucket=BUCKET_NAME, Key=key, Body=data)
+
+    # 2. Créer l'item PENDING dans DynamoDB
+    table = aws("dynamodb", kind="resource").Table(TABLE_NAME)
+    table.put_item(
+        Item={
+            "job_id": job_id,
+            "status": "PENDING",
+            "filename": filename,
+            "key": key,
+            "submitted_at": now,
+        }
+    )
+
+    # 3. Publier le message dans SQS
+    sqs = aws("sqs")
+    queue_url = sqs.get_queue_url(QueueName=QUEUE_NAME)["QueueUrl"]
+    sqs.send_message(
+        QueueUrl=queue_url,
+        MessageBody=json.dumps(
+            {
+                "job_id": job_id,
+                "bucket": BUCKET_NAME,
+                "key": key,
+                "filename": filename,
+                "submitted_at": now,
+            }
+        ),
+    )
+
+    # 4. Métriques et réponse 202
+    uploads_total.inc()
+    upload_bytes.observe(len(data))
+    return jsonify(job_id=job_id, status="PENDING"), 202
 
 
 @app.get("/status/<job_id>")
 def status(job_id):
-    return jsonify(error="à implémenter"), 501
+    table = aws("dynamodb", kind="resource").Table(TABLE_NAME)
+    resp = table.get_item(Key={"job_id": job_id})
+    item = resp.get("Item")
+    if not item:
+        return jsonify(error="job introuvable"), 404
+    return jsonify(to_json(item)), 200
 
 
 @app.get("/metrics")
