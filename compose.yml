@@ -11,19 +11,27 @@ x-aws-env: &aws-env
   QUEUE_NAME: jobs
   TABLE_NAME: results
 
-# TODO(infra): durcir api et worker avec cette ancre (à fusionner avec `<<: *hardening`) :
-#   user "10001", cap_drop [ALL], read_only true + tmpfs /tmp, security_opt no-new-privileges:true
-x-hardening: &hardening {}
+# Durcissement commun à api et worker (fusionné avec `<<: *hardening`)
+x-hardening: &hardening
+  user: "10001"                       # utilisateur non-root (UID fixe, créé dans les Dockerfile)
+  cap_drop: [ALL]                     # aucune capability Linux
+  read_only: true                     # système de fichiers en lecture seule...
+  tmpfs: [/tmp]                       # ...sauf /tmp, en mémoire
+  security_opt:
+    - no-new-privileges:true          # impossible de regagner des droits (setuid, sudo...)
 
 services:
   floci:
     image: floci/floci:2.6.0
     environment:
       FLOCI_HOSTNAME: floci             # sinon les QueueUrl SQS pointent vers localhost
-      # TODO(infra): activer la persistance (FLOCI_STORAGE_MODE, FLOCI_STORAGE_PERSISTENT_PATH)
+      FLOCI_STORAGE_MODE: persistent    # les données survivent à un redémarrage
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+    volumes:
+      - floci-data:/app/data
     ports:
       - "127.0.0.1:4566:4566"          # pratique pour déboguer avec `aws --endpoint-url`
-    # TODO(infra): monter le named volume floci-data et n'attacher Floci qu'au réseau back
+    networks: [back]                    # jamais exposé sur front
     # healthcheck : fourni par l'image Floci (GET /_floci/init)
 
   init:
@@ -32,6 +40,7 @@ services:
     environment: *aws-env
     volumes:
       - ./infra/init:/init:ro
+    networks: [back]
     depends_on:
       floci:
         condition: service_healthy
@@ -47,10 +56,10 @@ services:
     environment: *aws-env
     ports:
       - "8000:8000"
+    networks: [front, back]             # parle aux clients (front) ET à Floci (back)
     depends_on:
       init:
         condition: service_completed_successfully
-    # TODO(infra): l'API parle aux clients (front) ET à Floci (back)
 
   worker:
     build: ./worker
@@ -58,17 +67,19 @@ services:
     <<: *hardening
     environment: *aws-env
     stop_grace_period: 15s             # laisse le temps de finir le long polling (10 s)
+    networks: [back]                    # joignable uniquement depuis back
     depends_on:
       init:
         condition: service_completed_successfully
-    # TODO(infra): le worker ne doit être joignable QUE depuis le réseau back
 
   prometheus:
     image: prom/prometheus:v3.16.0
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
     ports:
       - "9090:9090"
+    networks: [front, back]             # scrape api et worker (back), consulté par Grafana (front)
 
   grafana:
     image: grafana/grafana:13.3.2
@@ -80,9 +91,17 @@ services:
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
     ports:
       - "3000:3000"
+    networks: [front]
     depends_on: [prometheus]
 
-# TODO(infra): déclarer les réseaux front et back, et les named volumes
-#   floci-data, prometheus-data, grafana-data.
+networks:
+  front:                                # ce qui est exposé aux utilisateurs
+  back:                                 # données et traitements internes
+
+volumes:
+  floci-data:
+  prometheus-data:
+  grafana-data:
