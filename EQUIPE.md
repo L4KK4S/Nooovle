@@ -1,15 +1,15 @@
 # 👥 Équipe
 
-**Nom de l'équipe** : <nom de l'équipe>
+**Nom de l'équipe** : SuperNaans
 
-**Dépôt** : https://github.com/<owner>/<repo>
+**Dépôt** : https://github.com/L4KK4S/Nooovle
 
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
-| @vjvld | API | <VELAYOUDAM Vidjay> |
-| @LOGIN_WORKER | Worker | <nom prénom> |
-| @LOGIN_INFRA | Plateforme | <nom prénom> |
-| @LOGIN_OPS | CI & Ops | <nom prénom> |
+| @vjvld | API | VELAYOUDAM Vidjay |
+| @karan-95S | Worker | SINGH Karanpreet |
+| @Awakzyy | Plateforme | HARIHARANE Arjun Pascal |
+| @L4KK4S | CI & Ops | SAKKAL Abdel-Waheb |
 
 <!--
 Règles :
