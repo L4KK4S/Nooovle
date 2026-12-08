@@ -1,6 +1,6 @@
 # Atelier — Pipeline événementiel en équipe : Docker, Swarm & Floci
 
-[![ci](https://github.com/<owner>/<repo>/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/<owner>/<repo>/actions/workflows/ci.yml)
+[![ci](https://github.com/L4KK4S/Nooovle/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/L4KK4S/Nooovle/actions/workflows/ci.yml)
 
 > **Équipes :** 4 étudiants (3 possible) · **Environnement :** GitHub Codespaces uniquement
 
@@ -126,7 +126,7 @@ Dans les consignes : 💻 = terminal de **votre** Codespace · 🌐 = site githu
 
 1. 🌐 **`Use this template`** → **`Create a new repository`** → owner : votre compte, visibilité **Public** → **Create**.
 2. 🌐 *Settings → Collaborators* : ajoutez les autres membres (rôle **Write**) et **l'enseignant (rôle Admin)** : il en a besoin pour la notation et pour la séquence 4.
-3. 🌐 Dans le README, remplacez `<owner>/<repo>` du badge (dans une PR, plus tard).
+3. 🌐 Dans le README, remplacez `L4KK4S/Nooovle` du badge (dans une PR, plus tard).
 4. 💻 Protégez `main` (PR obligatoire, 1 review, règles d'équipe vérifiées) depuis un Codespace sur ce dépôt :
    ```bash
    gh api -X PUT "repos/{owner}/{repo}/branches/main/protection" --input - <<'EOF'
@@ -237,7 +237,7 @@ flowchart LR
 | `build` | `docker/build-push-action`, cache GHA, image exportée en artefact |
 | `scan` | `aquasecurity/trivy-action` épinglé, SARIF dans l'onglet *Security*, puis **bloquant** : `severity: CRITICAL`, `ignore-unfixed: true`, `exit-code: 1` |
 | `e2e` | `docker compose up -d --build --wait` → `tests/e2e.sh` → logs si échec → `down -v` |
-| `push` | **uniquement sur `main`** après e2e vert : `ghcr.io/<owner>/<repo>/api` et `/worker`, tags `sha-xxxxxxx` + `latest` (semver sur tag `v*`) |
+| `push` | **uniquement sur `main`** après e2e vert : `ghcr.io/L4KK4S/Nooovle/api` et `/worker`, tags `sha-xxxxxxx` + `latest` (semver sur tag `v*`) |
 | `ci-ok` | agrège les résultats : c'est **le** check obligatoire de `main` |
 
 - **Tout le monde** : lancez `tests/e2e.sh` en local avant de pousser ; corrigez ce que la CI révèle **dans la PR du rôle concerné**.
