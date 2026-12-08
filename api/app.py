@@ -3,17 +3,13 @@
 Contrat : voir docs/CONTRAT.md (source de vérité partagée avec le worker).
 """
 
-import json
 import os
-import uuid
-from datetime import UTC, datetime
 from decimal import Decimal
 
 import boto3
 from botocore.config import Config
 from flask import Flask, Response, jsonify, request
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from werkzeug.utils import secure_filename
 
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
 BUCKET_NAME = os.environ.get("BUCKET_NAME", "uploads")
@@ -25,10 +21,20 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 Mo max par fichier
 
 # --- Métriques Prometheus -----------------------------------------------------
-# TODO(api): déclarer les 3 métriques du contrat : un Counter `uploads_total`,
-#   un Counter `http_requests_total` avec les labels `route` et `code`,
-#   un Histogram `upload_bytes` (buckets adaptés à des fichiers de 100 o à 10 Mo).
-#   Doc : https://prometheus.github.io/client_python/instrumenting/
+uploads_total = Counter(
+    "uploads_total",
+    "Nombre total de fichiers déposés sur /upload",
+)
+http_requests_total = Counter(
+    "http_requests_total",
+    "Nombre total de requêtes HTTP traitées",
+    ["route", "code"],
+)
+upload_bytes = Histogram(
+    "upload_bytes",
+    "Taille en octets des fichiers déposés",
+    buckets=[100, 1_000, 10_000, 100_000, 1_000_000, 5_000_000, 10_000_000],
+)
 
 
 def read_secret(name, env_var):
@@ -58,42 +64,25 @@ def to_json(item):
     return {k: int(v) if isinstance(v, Decimal) else v for k, v in item.items()}
 
 
-# TODO(api): compter chaque requête dans HTTP_REQUESTS avec un hook `@app.after_request`
-#   (route = request.url_rule.rule, ou "unknown" ; code = str(response.status_code)).
+@app.after_request
+def record_request_metrics(response):
+    route = request.url_rule.rule if request.url_rule else "unknown"
+    http_requests_total.labels(route=route, code=str(response.status_code)).inc()
+    return response
 
 
 @app.get("/healthz")
 def healthz():
-    # TODO(api): vérifier que Floci est joignable (ex. head_bucket sur le bucket) ;
-    #   200 {"status": "ok", "version": APP_VERSION} sinon 503 {"status": "error"}.
     return jsonify(status="à implémenter", version=APP_VERSION), 501
 
 
 @app.post("/upload")
 def upload():
-    file = request.files.get("file")
-    if file is None or not file.filename:
-        return jsonify(error="champ multipart 'file' manquant"), 400
-    data = file.read()
-    job_id = str(uuid.uuid4())
-    filename = secure_filename(file.filename) or "fichier"
-    key = f"{job_id}/{filename}"
-    now = datetime.now(UTC).isoformat()
-
-    # TODO(api): en respectant docs/CONTRAT.md, dans CET ORDRE :
-    #   1. déposer `data` dans S3 (put_object) sous la clé `key` ;
-    #   2. écrire l'item {job_id, status: "PENDING", filename, submitted_at} dans DynamoDB ;
-    #   3. publier le message JSON du contrat dans la queue SQS (get_queue_url puis send_message) ;
-    #   4. incrémenter UPLOADS, observer len(data) dans UPLOAD_BYTES ;
-    #   5. répondre 202 {"job_id": ...}.
-    #   Doc boto3 : https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/sqs.html
     return jsonify(error="à implémenter"), 501
 
 
 @app.get("/status/<job_id>")
 def status(job_id):
-    # TODO(api): lire l'item `job_id` dans DynamoDB (get_item) ;
-    #   404 {"error": ...} s'il n'existe pas, sinon 200 avec l'item (passé dans to_json).
     return jsonify(error="à implémenter"), 501
 
 
