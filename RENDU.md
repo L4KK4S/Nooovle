@@ -44,23 +44,31 @@
 
 > …
 
-## 3. Rôle Plateforme — @…
+## 3. Rôle Plateforme — @Awakzyy
 
 **Q1.** Pourquoi le worker n'est-il **pas** sur le réseau `front` ? Quel risque concret cela évite-t-il ?
 
-> …
+> Le worker ne parle qu'à Floci (S3, SQS, DynamoDB) et n'a aucune raison d'être joignable depuis l'extérieur : il n'est que sur `back`, comme Floci. Seuls `api` (clients + Floci) et `prometheus` (scrape + Grafana) sont sur les deux réseaux.
+> Risque évité : si un service exposé sur `front` est compromis (Grafana en `admin/admin`, Portainer), il ne peut joindre ni le worker (son `/metrics` sur 9100 n'est pas authentifié, et le worker détient les identifiants AWS), ni Floci, qui contient les fichiers et les résultats. La surface d'attaque se limite à l'API.
+> Vérification : check « En marche : api attachée à front, worker non » ✅ (`docker inspect pipeline-worker-1 --format '{{json .NetworkSettings.Networks}}'` → `pipeline_back` uniquement).
 
 **Q2.** Named volume ou bind mount : lequel avez-vous utilisé pour quoi, et pourquoi ?
 
-> …
+> **Named volumes** pour les données à conserver : `floci-data` (avec `FLOCI_STORAGE_MODE=persistent`), `prometheus-data`, `grafana-data`. Gérés par Docker, indépendants du chemin sur l'hôte, ils survivent à un redémarrage : après `docker compose restart floci`, `docker compose run --rm init` affiche « déjà présent » partout.
+> **Bind mounts en lecture seule** pour la configuration versionnée dans le dépôt : `./infra/init:/init:ro`, `prometheus.yml`, provisioning et dashboard Grafana. Modifier le fichier dans Git suffit, sans rebuild d'image.
+> En Swarm, ces bind mounts deviennent des `configs:` (`init_script`, `prometheus_config`…) : un autre nœud n'aurait pas les fichiers du dépôt sur son disque.
 
 **Q3.** Pourquoi `docker stack deploy` a-t-il besoin d'une registry, alors que `docker compose` non ?
 
-> …
+> `docker compose` construit l'image (`build:`) et la lance sur **le même** démon Docker : l'image est déjà présente localement.
+> En Swarm, `build:` est ignoré : le manager crée des tâches que chaque nœud exécute en **tirant l'image par son nom** (et son digest). Il faut donc une registry accessible par les nœuds, même avec un seul nœud.
+> D'où `scripts/swarm-up.sh` : registry locale `registry:3.1.2` sur `127.0.0.1:5000`, `docker compose build` + `docker compose push api worker`, puis `docker stack deploy --with-registry-auth`. Même chose pour le rolling update : `TAG=1.1.0 docker compose push api` avant `docker service update`.
 
 **Q4.** Les Docker secrets n'existent qu'en mode Swarm. Où se trouve le secret dans le conteneur, et en quoi est-ce mieux qu'une variable d'environnement ?
 
-> …
+> Il est monté comme fichier, en mémoire (tmpfs) et en lecture seule, dans `/run/secrets/<nom>`, uniquement pour les services qui le déclarent (`init`, `api`, `worker`) :
+> `docker exec $(docker ps -qf name=pipeline_api | head -1) ls -l /run/secrets` → `-r--r--r-- 1 root root 4 … aws_access_key_id` et `aws_secret_access_key`.
+> Une variable d'environnement est visible dans `docker inspect`, dans `/proc/<pid>/environ`, héritée par les processus enfants, et finit souvent dans les logs ou dans le fichier compose versionné. Le secret est chiffré dans le Raft du Swarm, transmis en TLS aux seuls nœuds concernés, et absent de l'image, de `stack.yml` et de `docker inspect`.
 
 ## 4. Rôle CI & Ops — @…
 
